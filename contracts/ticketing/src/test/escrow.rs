@@ -113,3 +113,55 @@ fn escrowed_sale_in_a_per_event_token_splits_the_fee_and_releases_in_that_token(
     assert_eq!(token.balance(&client.address), 0);
     assert_eq!(client.get_event(&1).escrow_balance, 0);
 }
+
+// ── Issue #698: auctions stay in the token they started in ───────────────────
+
+/// The contract's payment token rotates while an auction runs. Bids, the
+/// outbid refund and the settlement payout all stay in the token the auction
+/// started with, and the per-token resale-funds total for that token returns
+/// to zero, so a later rotation is not blocked by stale accounting.
+#[test]
+fn auction_bids_and_settlement_use_the_token_pinned_at_start() {
+    let (env, client, token, token_asset, admin, organizer) = setup();
+    make_event(&env, &client, &organizer, 1);
+    let seller = Address::generate(&env);
+    let first = Address::generate(&env);
+    let second = Address::generate(&env);
+    mint_tokens(&token_asset, &first, 1_000);
+    mint_tokens(&token_asset, &second, 1_000);
+    let ticket_id = issue_sample_ticket(&env, &client, &organizer, 1, &seller, 1_000);
+    client.start_auction(&seller, &ticket_id, &500, &5_000);
+    assert_eq!(client.get_auction(&ticket_id).token, token.address);
+
+    // No bids yet, so nothing is outstanding and the rotation is allowed.
+    let new_token = env
+        .register_stellar_asset_contract_v2(Address::generate(&env))
+        .address();
+    client.propose_payment_token(&admin, &new_token);
+    env.ledger().set_sequence_number(100_000);
+    client.apply_payment_token(&admin);
+    assert_eq!(client.event_payment_token(&1), new_token);
+
+    client.place_bid(&first, &ticket_id, &600);
+    client.place_bid(&second, &ticket_id, &800);
+    assert_eq!(token.balance(&first), 1_000);
+    assert_eq!(token.balance(&client.address), 800);
+
+    env.ledger().set_timestamp(5_000);
+    client.settle_auction(&ticket_id);
+
+    assert_eq!(client.owner_of(&ticket_id), second);
+    assert_eq!(token.balance(&organizer), 40);
+    assert_eq!(token.balance(&seller), 760);
+    assert_eq!(token.balance(&client.address), 0);
+    env.as_contract(&client.address, || {
+        assert_eq!(
+            TicketingContract::resale_funds_outstanding(&env, &token.address),
+            0
+        );
+        assert_eq!(
+            TicketingContract::resale_funds_outstanding(&env, &new_token),
+            0
+        );
+    });
+}

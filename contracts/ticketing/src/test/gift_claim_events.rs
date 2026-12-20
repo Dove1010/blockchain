@@ -181,3 +181,70 @@ fn multiple_gift_claims_emit_multiple_events() {
 
     assert_eq!(gift_claimed_count, 2, "Should emit 2 GiftClaimed events");
 }
+
+// ── Issue #700: a gift claim can be redeemed once, and never on a dead ticket ─
+
+fn gifted_ticket(env: &Env, client: &TicketingContractClient, organizer: &Address, owner: &Address) -> (u64, Bytes) {
+    let ticket_id = issue_sample_ticket(env, client, organizer, 1, owner, 1_000);
+    let secret = Bytes::from_slice(env, b"gift-secret");
+    let secret_hash = env.crypto().sha256(&secret).to_bytes();
+    client.create_gift_claim(owner, &ticket_id, &secret_hash, &5_000);
+    (ticket_id, secret)
+}
+
+#[test]
+fn a_gift_claim_cannot_be_redeemed_twice() {
+    let (env, client, _token, _token_asset, _admin, organizer) = setup();
+    make_event(&env, &client, &organizer, 1);
+    let owner = Address::generate(&env);
+    let recipient = Address::generate(&env);
+    let other = Address::generate(&env);
+    let (ticket_id, secret) = gifted_ticket(&env, &client, &organizer, &owner);
+
+    client.claim_gift(&recipient, &ticket_id, &secret);
+    assert_eq!(client.owner_of(&ticket_id), recipient);
+
+    assert_eq!(
+        client.try_claim_gift(&other, &ticket_id, &secret),
+        Err(Ok(Error::GiftClaimNotFound))
+    );
+    assert_eq!(client.owner_of(&ticket_id), recipient);
+}
+
+#[test]
+fn a_gift_claim_dies_with_a_revoked_ticket() {
+    let (env, client, _token, _token_asset, _admin, organizer) = setup();
+    make_event(&env, &client, &organizer, 1);
+    let owner = Address::generate(&env);
+    let recipient = Address::generate(&env);
+    let (ticket_id, secret) = gifted_ticket(&env, &client, &organizer, &owner);
+
+    client.revoke_ticket(&organizer, &ticket_id);
+
+    assert_eq!(
+        client.try_claim_gift(&recipient, &ticket_id, &secret),
+        Err(Ok(Error::GiftClaimNotFound))
+    );
+    let ticket = client.get_ticket(&ticket_id);
+    assert_eq!(ticket.owner, owner);
+    assert_eq!(ticket.status, TicketStatus::Revoked);
+}
+
+#[test]
+fn a_gift_claim_dies_with_a_used_ticket() {
+    let (env, client, _token, _token_asset, _admin, organizer) = setup();
+    make_event(&env, &client, &organizer, 1);
+    let owner = Address::generate(&env);
+    let recipient = Address::generate(&env);
+    let (ticket_id, secret) = gifted_ticket(&env, &client, &organizer, &owner);
+
+    client.check_in(&organizer, &ticket_id);
+
+    assert_eq!(
+        client.try_claim_gift(&recipient, &ticket_id, &secret),
+        Err(Ok(Error::GiftClaimNotFound))
+    );
+    let ticket = client.get_ticket(&ticket_id);
+    assert_eq!(ticket.owner, owner);
+    assert_eq!(ticket.status, TicketStatus::Used);
+}

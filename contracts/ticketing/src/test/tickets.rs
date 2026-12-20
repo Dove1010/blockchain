@@ -1833,3 +1833,33 @@ fn strict_verify_tickets_still_fails_on_a_missing_id() {
         Err(Ok(Error::TicketNotFound))
     );
 }
+
+/// Issue #703: a batch where only the last ticket is listed for resale is
+/// rejected as a whole. The tickets before it, which on their own would check
+/// in, stay valid: the batch is atomic.
+#[test]
+fn check_in_batch_with_one_resale_ticket_rejects_the_whole_batch() {
+    let (env, client, _token, _token_asset, _admin, organizer) = setup();
+    make_event(&env, &client, &organizer, 1);
+    let holder = Address::generate(&env);
+    let reseller = Address::generate(&env);
+    let t1 = issue_sample_ticket(&env, &client, &organizer, 1, &holder, 1_000);
+    let t2 = issue_sample_ticket(&env, &client, &organizer, 1, &holder, 1_000);
+    let listed = issue_sample_ticket(&env, &client, &organizer, 1, &reseller, 1_000);
+    client.list_for_resale(&reseller, &listed, &1_100i128, &None);
+
+    let mut batch = Vec::new(&env);
+    batch.push_back(t1);
+    batch.push_back(t2);
+    batch.push_back(listed);
+
+    assert_eq!(
+        client.try_check_in_batch(&organizer, &batch),
+        Err(Ok(Error::ResaleListingActive))
+    );
+    assert_eq!(client.get_ticket(&t1).status, TicketStatus::Valid);
+    assert_eq!(client.get_ticket(&t2).status, TicketStatus::Valid);
+    let listed_ticket = client.get_ticket(&listed);
+    assert_eq!(listed_ticket.status, TicketStatus::Resale);
+    assert_eq!(listed_ticket.resale_price, 1_100);
+}
