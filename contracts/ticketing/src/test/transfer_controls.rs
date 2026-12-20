@@ -93,3 +93,63 @@ fn organizer_can_reassign_a_ticket_seat() {
         String::from_str(&env, "B4")
     );
 }
+
+// ── Issue #701: transfer_batch enforces the transfer freeze window ───────────
+
+fn two_tickets(env: &Env, client: &TicketingContractClient, organizer: &Address, owner: &Address) -> Vec<u64> {
+    let mut ids = Vec::new(env);
+    ids.push_back(issue_sample_ticket(env, client, organizer, 1, owner, 1_000));
+    ids.push_back(issue_sample_ticket(env, client, organizer, 1, owner, 1_000));
+    ids
+}
+
+#[test]
+fn transfer_batch_is_rejected_inside_the_freeze_window() {
+    let (env, client, _token, _token_asset, _admin, organizer) = setup();
+    make_event(&env, &client, &organizer, 1); // starts_at 10_000, freeze 100
+    let owner = Address::generate(&env);
+    let to = Address::generate(&env);
+    let ids = two_tickets(&env, &client, &organizer, &owner);
+
+    // The freeze starts at 10_000 - 100 = 9_900.
+    env.ledger().set_timestamp(9_900);
+    assert_eq!(
+        client.try_transfer_batch(&owner, &ids, &to),
+        Err(Ok(Error::TransfersFrozen))
+    );
+    for id in ids.iter() {
+        assert_eq!(client.owner_of(&id), owner);
+    }
+}
+
+#[test]
+fn transfer_batch_works_just_before_the_freeze_window() {
+    let (env, client, _token, _token_asset, _admin, organizer) = setup();
+    make_event(&env, &client, &organizer, 1);
+    let owner = Address::generate(&env);
+    let to = Address::generate(&env);
+    let ids = two_tickets(&env, &client, &organizer, &owner);
+
+    env.ledger().set_timestamp(9_899);
+    client.transfer_batch(&owner, &ids, &to);
+    for id in ids.iter() {
+        assert_eq!(client.owner_of(&id), to);
+    }
+}
+
+/// Routing through the single-transfer helper also brings in the cancelled
+/// event check that the old batch loop skipped.
+#[test]
+fn transfer_batch_is_rejected_for_a_cancelled_event() {
+    let (env, client, _token, _token_asset, _admin, organizer) = setup();
+    make_event(&env, &client, &organizer, 1);
+    let owner = Address::generate(&env);
+    let to = Address::generate(&env);
+    let ids = two_tickets(&env, &client, &organizer, &owner);
+
+    client.cancel_event(&organizer, &1);
+    assert!(client.try_transfer_batch(&owner, &ids, &to).is_err());
+    for id in ids.iter() {
+        assert_eq!(client.owner_of(&id), owner);
+    }
+}

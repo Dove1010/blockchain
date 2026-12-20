@@ -1370,33 +1370,13 @@ impl TicketingContract {
             return Err(Error::SelfTransfer);
         }
         Self::ensure_no_duplicate_ids(&ticket_ids)?;
+        // Issue #701: every ticket goes through the same helper as a single
+        // transfer, so the batch path enforces exactly the same checks:
+        // ownership, terminal status, cancelled event, soulbound/transfer
+        // limits, the transfer freeze window and running auctions. Any
+        // failure returns an error, which reverts the whole batch.
         for ticket_id in ticket_ids.iter() {
-            let mut ticket = Self::get_ticket_inner(&env, ticket_id)?;
-            if ticket.owner != from {
-                return Err(Error::NotOwner);
-            }
-            Self::require_not_terminal(&ticket)?;
-            Self::ensure_no_auction(&env, ticket_id)?;
-            let event = Self::get_event_inner(&env, ticket.event_id)?;
-            if Self::transfer_frozen(&env, &event) {
-                return Err(Error::TransfersFrozen);
-            }
-            Self::ensure_transferable(&event)?;
-            Self::ensure_transfer_allowed(&env, &ticket, &event)?;
-            Self::move_owner_balance(&env, ticket_id, &ticket.owner, &to);
-            ticket.owner = to.clone();
-            ticket.transfers = ticket.transfers.saturating_add(1);
-            ticket.status = TicketStatus::Valid;
-            ticket.resale_price = 0;
-            Self::remove_gift_claim(&env, ticket_id);
-            Self::save_ticket(&env, ticket_id, &ticket);
-            // Issue #513: every owner change publishes TicketTransferred.
-            TicketTransferred {
-                ticket_id,
-                from: from.clone(),
-                to: to.clone(),
-            }
-            .publish(&env);
+            Self::transfer_owned_ticket(&env, ticket_id, &from, &to)?;
         }
         Ok(())
     }
@@ -3173,7 +3153,11 @@ impl TicketingContract {
         if amount < auction.reserve_price || amount <= auction.highest_bid {
             return Err(Error::BidTooLow);
         }
-        let token_address = Self::payment_token_for_event(&env, &event)?;
+        // Issue #698: bids are escrowed, accounted and refunded in
+        // `auction.token`, the token pinned when the auction started, never
+        // the event's current token. If the payment token rotates while the
+        // auction runs, every bid, refund and the settlement still use the
+        // same token, so `OutstandingResaleFunds` stays balanced per token.
 
         // --- effects: record the new high bid before any tokens move. ---
         let outbid = auction
@@ -3221,7 +3205,8 @@ impl TicketingContract {
             return Err(Error::AuctionNotEnded);
         }
         let event = Self::get_event_inner(&env, ticket.event_id)?;
-        let token_address = Self::payment_token_for_event(&env, &event)?;
+        // Issue #698: settle in `auction.token`, the token the bids were
+        // escrowed and counted in, whatever the event's token is now.
         let bid = auction.highest_bid;
         let listed = ticket.status == TicketStatus::Resale;
         // A cancelled event cannot settle into a sale; settlement still runs so
