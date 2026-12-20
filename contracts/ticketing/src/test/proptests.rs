@@ -62,6 +62,52 @@ proptest! {
         }
     }
 
+    /// Property test that resale royalty, platform fee, and seller payouts
+    /// conserve the full resale price when their basis points fit within 100%.
+    #[test]
+    fn prop_resale_split_conserves_price(
+        (price, royalty_bps, fee_bps) in (1i128..=1_000_000_000_000i128, 0u32..=10_000u32)
+            .prop_flat_map(|(price, royalty_bps)| {
+                (Just(price), Just(royalty_bps), 0u32..=(10_000 - royalty_bps))
+            }),
+    ) {
+        let env = Env::default();
+        let event = Event {
+            organizer: Address::generate(&env),
+            name: String::from_str(&env, "Property Test Event"),
+            category: String::from_str(&env, "test"),
+            max_resale_multiplier_bps: 10_000,
+            min_resale_multiplier_bps: None,
+            max_transfers_per_ticket: None,
+            royalty_bps,
+            tickets_issued: 0,
+            starts_at: 0,
+            transfer_freeze_seconds: 0,
+            resale_cutoff_seconds: 0,
+            escrow_enabled: false,
+            escrow_release_ledger: 0,
+            escrow_balance: 0,
+            payment_token: None,
+            transferable: true,
+            max_per_wallet: None,
+            refund_window_seconds: None,
+            presale_starts_at: None,
+            presale_ends_at: None,
+            max_tickets: None,
+            check_in_opens_seconds: None,
+            ends_at: None,
+            ticket_expires_at: None,
+            max_reentries: 0,
+            cancelled: false,
+            royalty_splits: None,
+        };
+
+        let (royalty, platform_fee, seller_amount) =
+            TicketingContract::resale_split(&event, price, fee_bps).unwrap();
+
+        prop_assert_eq!(royalty + platform_fee + seller_amount, price);
+    }
+
     /// Property test for floor and cap boundaries (issue #138).
     #[test]
     fn prop_resale_floor_and_cap_bounds(
