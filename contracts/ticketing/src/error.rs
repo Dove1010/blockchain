@@ -363,4 +363,10 @@ pub enum Error {
     TooManyOffers = 103,
     /// The configured maximum offers per ticket is zero or otherwise invalid.
     InvalidOfferLimit = 104,
+    /// The ticket still has open offers escrowed against it, so it cannot be
+    /// auctioned until they are accepted or cancelled (issue #695).
+    OffersOutstanding = 105,
+    /// A resale-funds release would take the escrowed total below zero
+    /// (issue #697).
+    ResaleFundsUnderflow = 106,
 }

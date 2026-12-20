@@ -39,7 +39,8 @@ pub use types::{
 };
 
 use soroban_sdk::{
-    contract, contractimpl, token, Address, Bytes, BytesN, Env, Map, String, Symbol, Vec,
+    contract, contractimpl, panic_with_error, token, Address, Bytes, BytesN, Env, Map, String,
+    Symbol, Vec,
 };
 
 #[contract]
@@ -3091,6 +3092,13 @@ impl TicketingContract {
         if ticket.status == TicketStatus::Resale {
             return Err(Error::ResaleListingActive);
         }
+        // Issue #695: offers made while the ticket was listed stay escrowed
+        // after the listing is cancelled. If an auction then moved the ticket,
+        // those offers would point at a seller who no longer owns it. Make the
+        // owner settle or reject them first.
+        if Self::offer_count_inner(&env, ticket_id) > 0 {
+            return Err(Error::OffersOutstanding);
+        }
         let event = Self::get_event_inner(&env, ticket.event_id)?;
         Self::ensure_not_cancelled(&event)?;
         Self::ensure_transferable(&event)?;
@@ -3528,7 +3536,13 @@ impl TicketingContract {
             .persistent()
             .get(&key)
             .ok_or(Error::OfferNotFound)?;
-        if caller != buyer && caller != offer.seller {
+        // Issue #695: once the ticket has left the seller the offer was made
+        // to (sold, transferred, burned), it can never be accepted. Anyone may
+        // then cancel it; the refund always goes to the buyer.
+        let stale = Self::get_ticket_inner(&env, ticket_id)
+            .map(|ticket| ticket.owner != offer.seller)
+            .unwrap_or(true);
+        if caller != buyer && caller != offer.seller && !stale {
             return Err(Error::NotOwner);
         }
 
@@ -4367,8 +4381,19 @@ impl TicketingContract {
 
     /// Moves the contract's resale funds total by `delta` for a specific token
     /// (issues #105, #106, #454).
+    ///
+    /// The total can never legitimately go below zero: every debit matches an
+    /// earlier credit for the same token. A negative total means a caller is
+    /// releasing more than was escrowed, so fail loudly instead of recording
+    /// it (issue #697).
     fn adjust_resale_funds(env: &Env, token: &Address, delta: i128) {
-        let total = Self::resale_funds_outstanding(env, token) + delta;
+        let total = Self::resale_funds_outstanding(env, token)
+            .checked_add(delta)
+            .unwrap_or_else(|| panic_with_error!(env, Error::MathOverflow));
+        debug_assert!(total >= 0, "outstanding resale funds went negative");
+        if total < 0 {
+            panic_with_error!(env, Error::ResaleFundsUnderflow);
+        }
         env.storage()
             .instance()
             .set(&DataKey::OutstandingResaleFunds(token.clone()), &total);
@@ -4603,14 +4628,18 @@ impl TicketingContract {
         event: &Event,
         royalty: i128,
     ) -> Result<(), Error> {
+        // Issue #699: `set_royalty_splits` rejects an empty list, but an
+        // empty `Some` must still never reach the loop below: it would pay
+        // nobody and leave the royalty stuck in the contract. Treat it as no
+        // splits and pay the organizer.
         let splits = match &event.royalty_splits {
-            Some(splits) => splits,
-            None => {
+            Some(splits) if !splits.is_empty() => splits,
+            _ => {
                 token_client.transfer(buyer, &event.organizer, &royalty);
                 return Ok(());
             }
         };
-        let last = splits.len().saturating_sub(1);
+        let last = splits.len() - 1;
         let mut paid: i128 = 0;
         for (i, (recipient, bps)) in splits.iter().enumerate() {
             let share = if i as u32 == last {
