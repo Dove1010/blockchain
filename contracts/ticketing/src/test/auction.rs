@@ -296,3 +296,86 @@ fn cancelling_the_event_mid_auction_refunds_the_highest_bid() {
     assert_eq!(token.balance(&bidder), 1_000);
     assert_eq!(token.balance(&client.address), 0);
 }
+
+/// Issue #704: `revoke_batch` revokes the ticket but leaves its auction record
+/// in place. The record is what lets the escrowed bid be returned: settling it
+/// after `ends_at` refunds the bidder and only then removes the auction.
+#[test]
+fn revoke_batch_leaves_the_auction_until_it_is_settled() {
+    let (env, client, token, token_asset, _admin, organizer) = setup();
+    make_event(&env, &client, &organizer, 1);
+    let seller = Address::generate(&env);
+    let bidder = Address::generate(&env);
+    mint_tokens(&token_asset, &bidder, 1_000);
+    let ticket_id = auctioned_ticket(&env, &client, &organizer, &seller);
+    let idle_ticket = auctioned_ticket(&env, &client, &organizer, &seller);
+    client.place_bid(&bidder, &ticket_id, &600);
+
+    let mut batch = Vec::new(&env);
+    batch.push_back(ticket_id);
+    batch.push_back(idle_ticket);
+    client.revoke_batch(&organizer, &batch);
+
+    // Both auctions are still recorded, with the bid still escrowed.
+    let auction = client.get_auction(&ticket_id);
+    assert_eq!(auction.highest_bidder, Some(bidder.clone()));
+    assert_eq!(auction.highest_bid, 600);
+    assert!(client.try_get_auction(&idle_ticket).is_ok());
+    assert_eq!(token.balance(&client.address), 600);
+
+    env.ledger().set_timestamp(AUCTION_END);
+    client.settle_auction(&ticket_id);
+    client.settle_auction(&idle_ticket);
+
+    // Settling clears both records: no orphans are left behind.
+    for id in [ticket_id, idle_ticket] {
+        assert_eq!(client.try_get_auction(&id), Err(Ok(Error::AuctionNotFound)));
+        assert_eq!(client.get_ticket(&id).status, TicketStatus::Revoked);
+    }
+    assert_eq!(token.balance(&bidder), 1_000);
+    assert_eq!(token.balance(&client.address), 0);
+}
+
+/// Issue #705: revoked during bidding with several bids placed. Only the
+/// highest bid is still escrowed (outbid bidders were refunded as they were
+/// outbid); settlement returns it, the ticket stays revoked with its owner,
+/// and no royalty or seller payout is made.
+#[test]
+fn settle_after_revocation_refunds_the_highest_bid_and_pays_no_one_else() {
+    let (env, client, token, token_asset, _admin, organizer) = setup();
+    make_event(&env, &client, &organizer, 1);
+    let seller = Address::generate(&env);
+    let first = Address::generate(&env);
+    let second = Address::generate(&env);
+    mint_tokens(&token_asset, &first, 1_000);
+    mint_tokens(&token_asset, &second, 1_000);
+    let ticket_id = auctioned_ticket(&env, &client, &organizer, &seller);
+    client.place_bid(&first, &ticket_id, &600);
+    client.place_bid(&second, &ticket_id, &800);
+    assert_eq!(token.balance(&first), 1_000);
+    assert_eq!(token.balance(&second), 200);
+
+    client.revoke_ticket(&organizer, &ticket_id);
+
+    // Settling before the end is still refused, even for a revoked ticket.
+    assert_eq!(
+        client.try_settle_auction(&ticket_id),
+        Err(Ok(Error::AuctionNotEnded))
+    );
+
+    env.ledger().set_timestamp(AUCTION_END + 1);
+    client.settle_auction(&ticket_id);
+
+    assert_eq!(token.balance(&second), 1_000);
+    assert_eq!(token.balance(&first), 1_000);
+    assert_eq!(token.balance(&seller), 0);
+    assert_eq!(token.balance(&organizer), 0);
+    assert_eq!(token.balance(&client.address), 0);
+    let ticket = client.get_ticket(&ticket_id);
+    assert_eq!(ticket.status, TicketStatus::Revoked);
+    assert_eq!(ticket.owner, seller);
+    assert_eq!(
+        client.try_get_auction(&ticket_id),
+        Err(Ok(Error::AuctionNotFound))
+    );
+}

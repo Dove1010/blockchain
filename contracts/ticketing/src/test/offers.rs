@@ -303,3 +303,76 @@ fn max_offers_per_ticket_defaults_and_is_admin_configurable() {
         Err(Ok(Error::NotAdmin))
     );
 }
+
+// ── Issue #707: cancel_offer from both sides ─────────────────────────────────
+
+/// Counts exact `OfferCancelled` events in the last invocation, compared as
+/// XDR like the other event tests (see `listing_events.rs`).
+fn offer_cancelled_events(
+    env: &Env,
+    client: &TicketingContractClient,
+    ticket_id: u64,
+    buyer: &Address,
+    amount: i128,
+) -> usize {
+    use soroban_sdk::testutils::Events as _;
+    use soroban_sdk::Event as _;
+    let expected = OfferCancelled {
+        ticket_id,
+        buyer: buyer.clone(),
+        amount,
+    }
+    .to_xdr(env, &client.address);
+    env.events()
+        .all()
+        .events()
+        .iter()
+        .filter(|event| **event == expected)
+        .count()
+}
+
+#[test]
+fn buyer_withdrawing_an_offer_is_refunded_and_publishes_offer_cancelled() {
+    let (env, client, token, token_asset, _admin, organizer) = setup();
+    make_event(&env, &client, &organizer, 1);
+    let seller = Address::generate(&env);
+    let buyer = Address::generate(&env);
+    mint_tokens(&token_asset, &buyer, 900);
+    let ticket_id = listed_ticket(&env, &client, &organizer, &seller);
+    client.make_offer(&buyer, &ticket_id, &900);
+    assert_eq!(client.offer_count(&ticket_id), 1);
+
+    client.cancel_offer(&buyer, &ticket_id, &buyer);
+
+    assert_eq!(offer_cancelled_events(&env, &client, ticket_id, &buyer, 900), 1);
+    assert_eq!(token.balance(&buyer), 900);
+    assert_eq!(token.balance(&client.address), 0);
+    assert_eq!(client.offer_count(&ticket_id), 0);
+    assert_eq!(
+        client.try_get_offer(&ticket_id, &buyer),
+        Err(Ok(Error::OfferNotFound))
+    );
+    // The listing itself is untouched.
+    assert_eq!(client.get_ticket(&ticket_id).status, TicketStatus::Resale);
+}
+
+#[test]
+fn seller_rejecting_an_offer_refunds_the_buyer_and_publishes_offer_cancelled() {
+    let (env, client, token, token_asset, _admin, organizer) = setup();
+    make_event(&env, &client, &organizer, 1);
+    let seller = Address::generate(&env);
+    let buyer = Address::generate(&env);
+    mint_tokens(&token_asset, &buyer, 900);
+    let ticket_id = listed_ticket(&env, &client, &organizer, &seller);
+    client.make_offer(&buyer, &ticket_id, &900);
+
+    client.cancel_offer(&seller, &ticket_id, &buyer);
+
+    assert_eq!(offer_cancelled_events(&env, &client, ticket_id, &buyer, 900), 1);
+    // The refund goes to the buyer, never to the seller who rejected it.
+    assert_eq!(token.balance(&buyer), 900);
+    assert_eq!(token.balance(&seller), 0);
+    assert_eq!(token.balance(&client.address), 0);
+    assert_eq!(client.offer_count(&ticket_id), 0);
+    assert_eq!(client.owner_of(&ticket_id), seller);
+}

@@ -74,3 +74,26 @@ fn invalid_or_unauthorized_window_is_rejected() {
         Err(Ok(Error::NotOrganizer))
     );
 }
+
+/// Issue #702: once the event has a `ticket_expires_at`, a sale window may not
+/// close after it, or tickets could still be sold after they stop being valid.
+/// Ending exactly at the expiry is allowed.
+#[test]
+fn sale_end_after_ticket_expiry_is_rejected() {
+    let (env, client, organizer, _buyer) = setup_sale();
+    client.set_event_ticket_expiry(&organizer, &1, &Some(5_000u64));
+
+    assert_eq!(
+        client.try_set_event_sale_window(&organizer, &1, &Some(1_000u64), &Some(5_001u64)),
+        Err(Ok(Error::InvalidSaleWindow))
+    );
+    assert_eq!(
+        client.try_set_event_sale_window(&organizer, &1, &None, &Some(6_000u64)),
+        Err(Ok(Error::InvalidSaleWindow))
+    );
+    // Nothing was stored by the rejected calls.
+    assert_eq!(client.sale_window(&1), (None, None));
+
+    client.set_event_sale_window(&organizer, &1, &Some(1_000u64), &Some(5_000u64));
+    assert_eq!(client.sale_window(&1), (Some(1_000), Some(5_000)));
+}
