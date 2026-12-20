@@ -344,3 +344,73 @@ proptest! {
         }
     }
 }
+
+/// Every `TicketStatus` variant, in `status_code` order (issue #696).
+fn all_statuses() -> [TicketStatus; 5] {
+    [
+        TicketStatus::Valid,
+        TicketStatus::Used,
+        TicketStatus::Revoked,
+        TicketStatus::Resale,
+        TicketStatus::Refunded,
+    ]
+}
+
+fn sample_ticket(env: &Env, status: TicketStatus, transfers: u32, price: i128) -> Ticket {
+    Ticket {
+        event_id: 7,
+        owner: Address::generate(env),
+        tier: String::from_str(env, "VIP"),
+        seat: String::from_str(env, "A-12"),
+        status,
+        original_price: price,
+        resale_price: price / 2,
+        transfers,
+        purchased_at: 1_700_000_000,
+    }
+}
+
+/// Issue #696: the five status variants each survive pack/unpack on their own,
+/// with a zero transfer count, so no variant depends on the transfer bits.
+#[test]
+fn every_ticket_status_round_trips_through_stored_ticket() {
+    let env = Env::default();
+    for status in all_statuses() {
+        let ticket = sample_ticket(&env, status.clone(), 0, 1_000);
+        let unpacked = StoredTicket::unpack(StoredTicket::pack(&ticket)).unwrap();
+        assert_eq!(unpacked, ticket, "{:?} did not round-trip", status);
+    }
+}
+
+/// An unknown status code is rejected instead of being read as some other status.
+#[test]
+fn unpack_rejects_an_unknown_status_code() {
+    let env = Env::default();
+    let mut stored = StoredTicket::pack(&sample_ticket(&env, TicketStatus::Refunded, 3, 1_000));
+    stored.lifecycle = (stored.lifecycle & !0xff) | 5;
+    assert_eq!(
+        StoredTicket::unpack(stored),
+        Err(Error::InvalidTicketLifecycle)
+    );
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(256))]
+
+    /// Issue #696: any status, combined with any transfer count and price,
+    /// comes back unchanged from pack/unpack. The transfer count shares the
+    /// `lifecycle` word with the status, so this also checks the two never
+    /// overlap, including at `u32::MAX` transfers.
+    #[test]
+    fn prop_stored_ticket_round_trips_every_status(
+        status_index in 0usize..5,
+        transfers in prop_oneof![Just(0u32), Just(u32::MAX), any::<u32>()],
+        price in 0i128..=1_000_000_000_000i128,
+    ) {
+        let env = Env::default();
+        let status = all_statuses()[status_index].clone();
+        let ticket = sample_ticket(&env, status, transfers, price);
+        let unpacked = StoredTicket::unpack(StoredTicket::pack(&ticket)).unwrap();
+        prop_assert_eq!(unpacked, ticket);
+    }
+}

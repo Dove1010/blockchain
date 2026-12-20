@@ -1069,3 +1069,110 @@ fn a_listing_without_an_expiry_does_not_auto_return() {
     assert_eq!(client.get_ticket(&ticket_id).status, TicketStatus::Resale);
     assert_eq!(client.get_ticket(&ticket_id).resale_price, 1_100);
 }
+
+// ── Issue #695: offers left behind when an auction moves the ticket ──────────
+
+/// Offers are made against a listing. Cancelling the listing leaves them
+/// escrowed, so the owner must clear them before the ticket can be auctioned;
+/// otherwise the auction winner would get the ticket and the offers would be
+/// stuck pointing at the old owner.
+#[test]
+fn start_auction_is_rejected_while_offers_are_escrowed() {
+    let (env, client, token, token_asset, _admin, organizer) = setup();
+    make_event(&env, &client, &organizer, 1);
+    let seller = Address::generate(&env);
+    let buyer = Address::generate(&env);
+    mint_tokens(&token_asset, &buyer, 900);
+    let ticket_id = issue_sample_ticket(&env, &client, &organizer, 1, &seller, 1_000);
+    client.list_for_resale(&seller, &ticket_id, &1_000, &None);
+    client.make_offer(&buyer, &ticket_id, &900);
+    client.cancel_resale(&seller, &ticket_id);
+
+    assert_eq!(
+        client.try_start_auction(&seller, &ticket_id, &500, &5_000),
+        Err(Ok(Error::OffersOutstanding))
+    );
+
+    // Rejecting the offer refunds the buyer and unblocks the auction.
+    client.cancel_offer(&seller, &ticket_id, &buyer);
+    assert_eq!(token.balance(&buyer), 900);
+    client.start_auction(&seller, &ticket_id, &500, &5_000);
+    assert_eq!(client.get_auction(&ticket_id).seller, seller);
+}
+
+/// Once the ticket has left the seller an offer was made to, nobody can accept
+/// that offer. Anyone may then cancel it, and the refund goes to the buyer.
+#[test]
+fn a_stale_offer_can_be_refunded_by_anyone() {
+    let (env, client, token, token_asset, _admin, organizer) = setup();
+    make_event(&env, &client, &organizer, 1);
+    let seller = Address::generate(&env);
+    let winner = Address::generate(&env);
+    let loser = Address::generate(&env);
+    let keeper = Address::generate(&env);
+    mint_tokens(&token_asset, &winner, 1_000);
+    mint_tokens(&token_asset, &loser, 900);
+    let ticket_id = issue_sample_ticket(&env, &client, &organizer, 1, &seller, 1_000);
+    client.list_for_resale(&seller, &ticket_id, &1_000, &None);
+    client.make_offer(&winner, &ticket_id, &1_000);
+    client.make_offer(&loser, &ticket_id, &900);
+
+    client.accept_offer(&seller, &ticket_id, &winner);
+    assert_eq!(client.owner_of(&ticket_id), winner);
+    assert_eq!(token.balance(&loser), 0);
+
+    client.cancel_offer(&keeper, &ticket_id, &loser);
+    assert_eq!(token.balance(&loser), 900);
+    assert_eq!(token.balance(&keeper), 0);
+    assert_eq!(
+        client.try_get_offer(&ticket_id, &loser),
+        Err(Ok(Error::OfferNotFound))
+    );
+}
+
+/// A live offer still belongs to its buyer and seller only.
+#[test]
+fn a_live_offer_cannot_be_cancelled_by_a_third_party() {
+    let (env, client, _token, token_asset, _admin, organizer) = setup();
+    make_event(&env, &client, &organizer, 1);
+    let seller = Address::generate(&env);
+    let buyer = Address::generate(&env);
+    let stranger = Address::generate(&env);
+    mint_tokens(&token_asset, &buyer, 900);
+    let ticket_id = issue_sample_ticket(&env, &client, &organizer, 1, &seller, 1_000);
+    client.list_for_resale(&seller, &ticket_id, &1_000, &None);
+    client.make_offer(&buyer, &ticket_id, &900);
+
+    assert_eq!(
+        client.try_cancel_offer(&stranger, &ticket_id, &buyer),
+        Err(Ok(Error::NotOwner))
+    );
+}
+
+// ── Issue #697: resale funds total must never go negative ────────────────────
+
+/// Releasing more than is escrowed for a token aborts instead of recording a
+/// negative total that would let later withdrawals exceed deposits.
+#[test]
+#[should_panic]
+fn resale_funds_release_beyond_the_escrowed_total_panics() {
+    let (env, client, token, _token_asset, _admin, _organizer) = setup();
+    env.as_contract(&client.address, || {
+        TicketingContract::adjust_resale_funds(&env, &token.address, 100);
+        TicketingContract::adjust_resale_funds(&env, &token.address, -101);
+    });
+}
+
+/// Balanced credits and debits leave the total at exactly zero.
+#[test]
+fn resale_funds_return_to_zero_after_matching_release() {
+    let (env, client, token, _token_asset, _admin, _organizer) = setup();
+    env.as_contract(&client.address, || {
+        TicketingContract::adjust_resale_funds(&env, &token.address, 250);
+        TicketingContract::adjust_resale_funds(&env, &token.address, -250);
+        assert_eq!(
+            TicketingContract::resale_funds_outstanding(&env, &token.address),
+            0
+        );
+    });
+}

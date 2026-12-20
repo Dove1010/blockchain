@@ -307,3 +307,38 @@ fn resale_with_max_splits_stays_within_budget() {
     // Royalty on 1_100 at 500 bps = 55
     assert_eq!(total_royalty_paid, 55, "total royalty paid should equal 55");
 }
+
+/// Issue #699: an empty split list must not reach the payout loop. If one is
+/// ever stored (older data, a future code path), the whole royalty goes to the
+/// organizer instead of being paid to nobody and left in the contract.
+#[test]
+fn empty_split_list_pays_the_whole_royalty_to_the_organizer() {
+    let (env, client, token, token_asset, _admin, organizer) = setup();
+    make_event(&env, &client, &organizer, 1); // 500 bps royalty
+    env.as_contract(&client.address, || {
+        let mut event = TicketingContract::get_event_inner(&env, 1).unwrap();
+        event.royalty_splits = Some(Vec::new(&env));
+        TicketingContract::save_event(&env, 1, &event);
+    });
+
+    let seller = Address::generate(&env);
+    let buyer = Address::generate(&env);
+    let ticket_id = list_sample_ticket(&env, &client, &organizer, &seller);
+    token_asset.mint(&buyer, &10_000i128);
+    client.buy_resale(&buyer, &ticket_id);
+
+    // 5% of 1_100 = 55 to the organizer, and nothing left behind in escrow.
+    assert_eq!(token.balance(&organizer), 55);
+    assert_eq!(token.balance(&client.address), 0);
+}
+
+/// `set_royalty_splits` keeps rejecting an empty list.
+#[test]
+fn set_royalty_splits_rejects_an_empty_list() {
+    let (env, client, _token, _token_asset, _admin, organizer) = setup();
+    make_event(&env, &client, &organizer, 1);
+    assert_eq!(
+        client.try_set_royalty_splits(&organizer, &1, &Some(Vec::new(&env))),
+        Err(Ok(Error::InvalidRoyalty))
+    );
+}
