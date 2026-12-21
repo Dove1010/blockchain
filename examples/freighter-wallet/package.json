@@ -5,7 +5,7 @@
   "description": "Browser example that connects a Freighter wallet and invokes the ticketing contract on testnet (issue #54)",
   "type": "module",
   "scripts": {
-    "start": "npx --yes serve ."
+    "start": "node init && npx --yes serve ."
   },
   "dependencies": {
     "@stellar/freighter-api": "^3.3.2",

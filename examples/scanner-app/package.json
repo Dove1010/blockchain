@@ -5,7 +5,7 @@
   "description": "Gate-scanner example that verifies tickets via verify_ticket / get_ticket on testnet (issue #56)",
   "type": "module",
   "scripts": {
-    "start": "npx --yes serve ."
+    "start": "node init && npx --yes serve ."
   },
   "dependencies": {
     "@stellar/stellar-sdk": "^12.3.0"
