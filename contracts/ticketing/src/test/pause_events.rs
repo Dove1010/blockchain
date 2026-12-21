@@ -2,6 +2,7 @@
 
 use super::*;
 use soroban_sdk::testutils::Events as _;
+use soroban_sdk::Event as _;
 
 fn paused_event_count(env: &Env, client: &TicketingContractClient, admin: &Address) -> usize {
     let expected = ContractPaused {

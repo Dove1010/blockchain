@@ -45,7 +45,7 @@ fn buy_free_ticket(env: &Env, client: &TicketingContractClient) -> u64 {
         &buyer,
         &1,
         &String::from_str(env, "GA"),
-        &String::from_str(env, "A1"),
+        &String::from_str(env, "A1"), &i128::MAX,
     )
 }
 

@@ -48,7 +48,7 @@ fn purchase_primary_holds_escrow_in_the_per_event_payment_token() {
         &buyer,
         &1,
         &String::from_str(&env, "GA"),
-        &String::from_str(&env, "1"),
+        &String::from_str(&env, "1"), &i128::MAX,
     );
 
     // The escrow is held in the event's own token: the contract holds exactly
@@ -89,7 +89,7 @@ fn escrowed_sale_in_a_per_event_token_splits_the_fee_and_releases_in_that_token(
         &buyer,
         &1,
         &String::from_str(&env, "GA"),
-        &String::from_str(&env, "1"),
+        &String::from_str(&env, "1"), &i128::MAX,
     );
 
     // 2.5% of 2_000 is 50, paid to the admin in the event token.

@@ -35,7 +35,7 @@ fn refundable_free_event(env: &Env, client: &TicketingContractClient, organizer:
 
 fn buy(env: &Env, client: &TicketingContractClient) -> (Address, u64) {
     let buyer = Address::generate(env);
-    let ticket_id = client.purchase_primary(&buyer, &1, &ga(env), &String::from_str(env, "A1"));
+    let ticket_id = client.purchase_primary(&buyer, &1, &ga(env), &String::from_str(env, "A1"), &i128::MAX);
     (buyer, ticket_id)
 }
 
@@ -95,7 +95,7 @@ fn a_refunded_seat_stays_counted_against_tier_capacity() {
         &Address::generate(&env),
         &1,
         &ga(&env),
-        &String::from_str(&env, "A2"),
+        &String::from_str(&env, "A2"), &i128::MAX,
     );
 
     assert_eq!(result, Err(Ok(Error::TierSoldOut)));

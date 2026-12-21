@@ -81,7 +81,10 @@ fn initialize_requires_auth() {
     let token = env
         .register_stellar_asset_contract_v2(Address::generate(&env))
         .address();
-    let client = TicketingContractClient::new(&env, &env.register(TicketingContract, ()));
+    let client = TicketingContractClient::new(
+        &env,
+        &register_uninitialized(&env, &admin, &token),
+    );
 
     assert_requires_auth!(
         env,
@@ -301,7 +304,7 @@ fn release_escrow_requires_auth() {
     client.set_tier_price(&organizer, &1, &s(&env, "GA"), &2_000i128);
     let buyer = Address::generate(&env);
     token_asset.mint(&buyer, &10_000i128);
-    client.purchase_primary(&buyer, &1, &s(&env, "GA"), &s(&env, "1"));
+    client.purchase_primary(&buyer, &1, &s(&env, "GA"), &s(&env, "1"), &i128::MAX);
     env.ledger().set_sequence_number(500);
 
     assert_requires_auth!(
@@ -488,7 +491,7 @@ fn purchase_primary_requires_auth() {
         client,
         &buyer,
         "purchase_primary",
-        client.try_purchase_primary(&buyer, &1, &s(&env, "GA"), &s(&env, "1"))
+        client.try_purchase_primary(&buyer, &1, &s(&env, "GA"), &s(&env, "1"), &i128::MAX)
     );
 }
 
@@ -687,6 +690,6 @@ fn set_platform_fee_requires_auth() {
         client,
         &admin,
         "set_platform_fee",
-        client.try_set_platform_fee(&admin, &250, &platform)
+        client.try_set_platform_fee(&admin, &250, &250, &platform)
     );
 }

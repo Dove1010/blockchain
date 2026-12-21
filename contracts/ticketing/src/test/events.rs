@@ -394,7 +394,7 @@ fn escrowed_primary_sale_holds_funds_in_the_contract() {
         &buyer,
         &1,
         &String::from_str(&env, "GA"),
-        &String::from_str(&env, "1"),
+        &String::from_str(&env, "1"), &i128::MAX,
     );
 
     let event = client.get_event(&1);
@@ -416,7 +416,7 @@ fn release_escrow_rejects_before_the_event_ends() {
         &buyer,
         &1,
         &String::from_str(&env, "GA"),
-        &String::from_str(&env, "1"),
+        &String::from_str(&env, "1"), &i128::MAX,
     );
 
     env.ledger().set_sequence_number(499);
@@ -437,7 +437,7 @@ fn release_escrow_pays_the_organizer_after_the_event_ends() {
         &buyer,
         &1,
         &String::from_str(&env, "GA"),
-        &String::from_str(&env, "1"),
+        &String::from_str(&env, "1"), &i128::MAX,
     );
 
     env.ledger().set_sequence_number(500);
@@ -471,7 +471,7 @@ fn release_escrow_pays_out_in_per_event_payment_token() {
         &buyer,
         &1,
         &String::from_str(&env, "GA"),
-        &String::from_str(&env, "1"),
+        &String::from_str(&env, "1"), &i128::MAX,
     );
 
     // Escrow must be held in the event token, not the contract token.
@@ -583,7 +583,7 @@ fn per_event_payment_token_routes_settlement() {
         &buyer,
         &1,
         &String::from_str(&env, "GA"),
-        &String::from_str(&env, "1"),
+        &String::from_str(&env, "1"), &i128::MAX,
     );
 
     assert_eq!(token2.balance(&organizer), 2_000);
@@ -675,7 +675,7 @@ fn purchase_primary_returns_event_not_found_for_a_nonexistent_event() {
         &buyer,
         &999,
         &String::from_str(&env, "GA"),
-        &String::from_str(&env, "1"),
+        &String::from_str(&env, "1"), &i128::MAX,
     );
     assert_eq!(result, Err(Ok(Error::EventNotFound)));
 }
@@ -697,7 +697,7 @@ fn release_escrow_pays_out_only_once() {
         &buyer,
         &1,
         &String::from_str(&env, "GA"),
-        &String::from_str(&env, "1"),
+        &String::from_str(&env, "1"), &i128::MAX,
     );
 
     // Advance past the escrow release ledger so `release_escrow` is allowed.

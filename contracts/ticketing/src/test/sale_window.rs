@@ -8,7 +8,7 @@ fn buy(env: &Env, client: &TicketingContractClient, buyer: &Address) -> Result<u
             buyer,
             &1,
             &String::from_str(env, "GA"),
-            &String::from_str(env, "unassigned"),
+            &String::from_str(env, "unassigned"), &i128::MAX,
         )
         .map(|r| r.unwrap())
         .map_err(|e| e.unwrap())

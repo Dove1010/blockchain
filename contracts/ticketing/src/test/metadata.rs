@@ -231,7 +231,7 @@ fn buy(
     tier_name: &str,
 ) -> u64 {
     token_asset.mint(buyer, &10_000i128);
-    client.purchase_primary(buyer, &1, &tier(env, tier_name), &tier(env, "1"))
+    client.purchase_primary(buyer, &1, &tier(env, tier_name), &tier(env, "1"), &i128::MAX)
 }
 
 #[test]

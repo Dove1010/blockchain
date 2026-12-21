@@ -31,7 +31,7 @@ impl MaliciousReentrantToken {
                 &from,
                 &1u64,
                 &String::from_str(&env, "GA"),
-                &String::from_str(&env, "reentrant"),
+                &String::from_str(&env, "reentrant"), &i128::MAX,
             );
         }
     }
@@ -56,7 +56,7 @@ fn initialize_requires_admin_auth() {
     let payment_token = env
         .register_stellar_asset_contract_v2(Address::generate(&env))
         .address();
-    let contract_id = env.register(TicketingContract, ());
+    let contract_id = register_uninitialized(&env, &admin, &payment_token);
     let client = TicketingContractClient::new(&env, &contract_id);
 
     let stranger = Address::generate(&env);
@@ -243,7 +243,7 @@ fn purchase_throttle_rejects_rapid_repeat_purchases() {
         &buyer,
         &1,
         &String::from_str(&env, "GA"),
-        &String::from_str(&env, "1"),
+        &String::from_str(&env, "1"), &i128::MAX,
     );
 
     // Second purchase in the same block (or within 10 ledgers) must be throttled
@@ -253,7 +253,7 @@ fn purchase_throttle_rejects_rapid_repeat_purchases() {
         &buyer,
         &1,
         &String::from_str(&env, "GA"),
-        &String::from_str(&env, "2"),
+        &String::from_str(&env, "2"), &i128::MAX,
     );
     assert_eq!(throttled, Err(Ok(Error::PurchaseTooSoon)));
 }
@@ -273,7 +273,7 @@ fn purchase_throttle_allows_purchase_after_spacing_elapses() {
         &buyer,
         &1,
         &String::from_str(&env, "GA"),
-        &String::from_str(&env, "1"),
+        &String::from_str(&env, "1"), &i128::MAX,
     );
 
     env.ledger().set_sequence_number(111);
@@ -282,7 +282,7 @@ fn purchase_throttle_allows_purchase_after_spacing_elapses() {
         &buyer,
         &1,
         &String::from_str(&env, "GA"),
-        &String::from_str(&env, "2"),
+        &String::from_str(&env, "2"), &i128::MAX,
     );
     assert!(ok.is_ok());
 }
@@ -310,7 +310,7 @@ fn purchase_primary_leaves_no_partial_state_when_token_transfer_fails() {
         &buyer,
         &1,
         &String::from_str(&env, "GA"),
-        &String::from_str(&env, "1"),
+        &String::from_str(&env, "1"), &i128::MAX,
     );
     assert!(
         result.is_err(),
@@ -347,7 +347,7 @@ fn malicious_token_reentrancy_fails_safely_and_preserves_state() {
         &buyer,
         &1,
         &String::from_str(&env, "GA"),
-        &String::from_str(&env, "1"),
+        &String::from_str(&env, "1"), &i128::MAX,
     );
 
     // Contract state remains consistent and tickets_issued accurately reflects final state
@@ -375,7 +375,7 @@ fn purchase_throttle_boundary_spacing_minus_one_rejected_spacing_accepted() {
         &buyer,
         &1,
         &String::from_str(&env, "GA"),
-        &String::from_str(&env, "1"),
+        &String::from_str(&env, "1"), &i128::MAX,
     );
 
     // At ledger 109 (spacing - 1 = 9 ledgers later), the purchase must be rejected.
@@ -385,7 +385,7 @@ fn purchase_throttle_boundary_spacing_minus_one_rejected_spacing_accepted() {
         &buyer,
         &1,
         &String::from_str(&env, "GA"),
-        &String::from_str(&env, "2"),
+        &String::from_str(&env, "2"), &i128::MAX,
     );
     assert_eq!(
         rejected,
@@ -400,7 +400,7 @@ fn purchase_throttle_boundary_spacing_minus_one_rejected_spacing_accepted() {
         &buyer,
         &1,
         &String::from_str(&env, "GA"),
-        &String::from_str(&env, "3"),
+        &String::from_str(&env, "3"), &i128::MAX,
     );
     assert!(
         accepted.is_ok(),
@@ -429,7 +429,7 @@ fn purchase_throttle_zero_disables_throttle_allowing_back_to_back_purchases() {
         &buyer,
         &1,
         &String::from_str(&env, "GA"),
-        &String::from_str(&env, "1"),
+        &String::from_str(&env, "1"), &i128::MAX,
     );
 
     // Second purchase on the same ledger must succeed because throttle is disabled.
@@ -438,7 +438,7 @@ fn purchase_throttle_zero_disables_throttle_allowing_back_to_back_purchases() {
         &buyer,
         &1,
         &String::from_str(&env, "GA"),
-        &String::from_str(&env, "2"),
+        &String::from_str(&env, "2"), &i128::MAX,
     );
     assert!(
         second.is_ok(),

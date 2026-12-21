@@ -32,6 +32,7 @@ mod check_in_window;
 mod checkin_signers;
 mod collection_metadata;
 mod escrow;
+mod escrow_accounting;
 mod event_config_events;
 mod event_created;
 mod event_labels;

@@ -20,7 +20,7 @@ fn purchase_primary_publishes_primary_sale_with_buyer_and_price() {
         &buyer,
         &1,
         &String::from_str(&env, "GA"),
-        &String::from_str(&env, "1"),
+        &String::from_str(&env, "1"), &i128::MAX,
     );
 
     let expected = PrimarySale {
@@ -47,15 +47,16 @@ fn rejected_purchase_publishes_no_primary_sale() {
     token_asset.mint(&buyer, &10_000i128);
 
     // No tier price is set, so the purchase is rejected before any mint.
-    let events_before = env.events().all().events().len();
-
     let result = client.try_purchase_primary(
         &buyer,
         &1,
         &String::from_str(&env, "GA"),
         &String::from_str(&env, "1"),
+        &i128::MAX,
     );
     assert_eq!(result, Err(Ok(Error::TierPriceNotSet)));
 
-    assert_eq!(env.events().all().events().len(), events_before);
+    // A failed invocation publishes no events (events().all() reflects the
+    // latest invocation only).
+    assert_eq!(env.events().all().events().len(), 0);
 }

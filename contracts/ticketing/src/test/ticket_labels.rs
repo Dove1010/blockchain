@@ -112,7 +112,7 @@ fn purchase_primary_rejects_oversized_tier() {
         &buyer,
         &1,
         &String::from_str(&env, &tier),
-        &String::from_str(&env, "A12"),
+        &String::from_str(&env, "A12"), &i128::MAX,
     );
     assert_eq!(result, Err(Ok(Error::StringTooLong)));
 }
@@ -127,7 +127,7 @@ fn purchase_primary_rejects_empty_seat() {
         &buyer,
         &1,
         &String::from_str(&env, "GA"),
-        &String::from_str(&env, ""),
+        &String::from_str(&env, ""), &i128::MAX,
     );
     assert_eq!(result, Err(Ok(Error::EmptyNameOrCategory)));
 }
@@ -147,7 +147,7 @@ fn purchase_primary_accepts_labels_at_the_maximum_length() {
         &buyer,
         &1,
         &String::from_str(&env, &tier),
-        &String::from_str(&env, &seat),
+        &String::from_str(&env, &seat), &i128::MAX,
     );
 
     let ticket = client.get_ticket(&ticket_id);

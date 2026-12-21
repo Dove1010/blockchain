@@ -314,11 +314,14 @@ proptest! {
                 Action::Revoke => {
                     let res = client.try_revoke_ticket(&organizer, &ticket_id);
                     match ticket_before.status {
-                        TicketStatus::Valid | TicketStatus::Resale | TicketStatus::Used => {
+                        TicketStatus::Valid | TicketStatus::Resale => {
                             prop_assert!(res.is_ok(), "Revocation should succeed from unrevoked status");
                             let ticket_after = client.get_ticket(&ticket_id);
                             prop_assert_eq!(ticket_after.status, TicketStatus::Revoked);
                             prop_assert_eq!(ticket_after.resale_price, 0);
+                        }
+                        TicketStatus::Used => {
+                            prop_assert_eq!(res, Err(Ok(Error::AlreadyUsed)));
                         }
                         TicketStatus::Revoked => {
                             // Issue #130: cannot revoke an already revoked ticket

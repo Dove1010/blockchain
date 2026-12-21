@@ -133,7 +133,7 @@ fn non_allowlisted_buyer_cannot_purchase_before_presale_starts() {
         &non_allowlisted_buyer,
         &1,
         &tier,
-        &String::from_str(&env, "unassigned"),
+        &String::from_str(&env, "unassigned"), &i128::MAX,
     );
 
     assert_eq!(result, Err(Ok(Error::NotOnAllowlist)));
@@ -154,7 +154,7 @@ fn allowlisted_buyer_can_purchase_before_presale_starts() {
 
     // Create an allowlisted buyer
     let allowlisted_buyer = Address::generate(&env);
-    client.add_to_allowlist(&organizer, &1, &allowlisted_buyer);
+    client.add_to_allowlist(&organizer, &1, &soroban_sdk::vec![&env, allowlisted_buyer.clone()]);
     mint_tokens(&token_asset, &allowlisted_buyer, 10_000);
 
     // Set ledger timestamp before presale starts (e.g., 4000)
@@ -167,7 +167,7 @@ fn allowlisted_buyer_can_purchase_before_presale_starts() {
         &allowlisted_buyer,
         &1,
         &tier,
-        &String::from_str(&env, "unassigned"),
+        &String::from_str(&env, "unassigned"), &i128::MAX,
     );
 
     let ticket = client.get_ticket(&ticket_id);
@@ -201,7 +201,7 @@ fn non_allowlisted_buyer_cannot_purchase_during_presale() {
         &non_allowlisted_buyer,
         &1,
         &tier,
-        &String::from_str(&env, "unassigned"),
+        &String::from_str(&env, "unassigned"), &i128::MAX,
     );
 
     assert_eq!(result, Err(Ok(Error::NotOnAllowlist)));
@@ -221,7 +221,7 @@ fn allowlisted_buyer_can_purchase_during_presale() {
 
     // Create an allowlisted buyer
     let allowlisted_buyer = Address::generate(&env);
-    client.add_to_allowlist(&organizer, &1, &allowlisted_buyer);
+    client.add_to_allowlist(&organizer, &1, &soroban_sdk::vec![&env, allowlisted_buyer.clone()]);
     mint_tokens(&token_asset, &allowlisted_buyer, 10_000);
 
     // Set ledger timestamp during presale (e.g., 6000)
@@ -234,7 +234,7 @@ fn allowlisted_buyer_can_purchase_during_presale() {
         &allowlisted_buyer,
         &1,
         &tier,
-        &String::from_str(&env, "unassigned"),
+        &String::from_str(&env, "unassigned"), &i128::MAX,
     );
 
     let ticket = client.get_ticket(&ticket_id);
@@ -268,7 +268,7 @@ fn anyone_can_purchase_after_presale_ends() {
         &non_allowlisted_buyer,
         &1,
         &tier,
-        &String::from_str(&env, "unassigned"),
+        &String::from_str(&env, "unassigned"), &i128::MAX,
     );
 
     let ticket = client.get_ticket(&ticket_id);

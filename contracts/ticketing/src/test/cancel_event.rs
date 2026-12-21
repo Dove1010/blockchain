@@ -69,7 +69,7 @@ fn cancelled_event_blocks_purchase_primary() {
     let buyer = Address::generate(&env);
 
     assert_eq!(
-        client.try_purchase_primary(&buyer, &1, &ga(&env), &String::from_str(&env, "A1")),
+        client.try_purchase_primary(&buyer, &1, &ga(&env), &String::from_str(&env, "A1"), &i128::MAX),
         Err(Ok(Error::EventCancelled))
     );
 }
@@ -137,7 +137,7 @@ fn cancelled_event_blocks_transfer_ticket() {
     client.cancel_event(&organizer, &1);
 
     assert_eq!(
-        client.try_transfer_ticket(&seller, &buyer, &ticket_id),
+        client.try_transfer_ticket(&seller, &ticket_id, &buyer),
         Err(Ok(Error::EventCancelled))
     );
 }
@@ -146,7 +146,7 @@ fn cancelled_event_blocks_transfer_ticket() {
 fn cancelled_event_blocks_check_in() {
     let (env, client, _token, _token_asset, _admin, organizer) = setup();
     make_event(&env, &client, &organizer, 1);
-    client.set_event_check_in_window(&organizer, &1, &Some(3600u64), &Some(7200u64));
+    client.set_event_check_in_window(&organizer, &1, &Some(3600u64), &Some(20_000u64));
     let owner = Address::generate(&env);
     let ticket_id = issue_sample_ticket(&env, &client, &organizer, 1, &owner, 1_000);
     client.cancel_event(&organizer, &1);
@@ -158,21 +158,22 @@ fn cancelled_event_blocks_check_in() {
 }
 
 #[test]
-fn cancelled_event_blocks_settle_auction() {
-    let (env, client, _token, _token_asset, _admin, organizer) = setup();
+fn cancelled_event_settles_auction_by_refunding_the_bid() {
+    let (env, client, token, token_asset, _admin, organizer) = setup();
     make_event(&env, &client, &organizer, 1);
     let seller = Address::generate(&env);
     let bidder = Address::generate(&env);
-    let tier = ga(&env);
     let ticket_id = issue_sample_ticket(&env, &client, &organizer, 1, &seller, 1_000);
-    client.list_for_resale(&seller, &ticket_id, &1_100i128, &None);
-    client.start_auction(&seller, &ticket_id, &3600u64);
+    token_asset.mint(&bidder, &1_200i128);
+    client.start_auction(&seller, &ticket_id, &1_200i128, &5_000u64);
     client.place_bid(&bidder, &ticket_id, &1_200i128);
     client.cancel_event(&organizer, &1);
 
-    let buyer_error = client.try_settle_auction(&ticket_id);
-    assert!(buyer_error.is_err());
-    assert_eq!(buyer_error, Err(Ok(Error::EventCancelled)));
+    env.ledger().set_timestamp(5_000);
+    client.settle_auction(&ticket_id);
+    assert_eq!(client.owner_of(&ticket_id), seller);
+    assert_eq!(client.get_ticket(&ticket_id).status, TicketStatus::Valid);
+    assert_eq!(token.balance(&bidder), 1_200);
 }
 
 #[test]
@@ -182,8 +183,9 @@ fn cancelled_event_blocks_claim_gift() {
     let gifter = Address::generate(&env);
     let recipient = Address::generate(&env);
     let ticket_id = issue_sample_ticket(&env, &client, &organizer, 1, &gifter, 1_000);
-    let secret = Bytes::from_array(&env, &vec![0u8; 32]);
-    client.create_gift_claim(&gifter, &ticket_id, &secret, &10_000u64);
+    let secret = Bytes::from_slice(&env, b"secret");
+    let secret_hash = env.crypto().sha256(&secret).to_bytes();
+    client.create_gift_claim(&gifter, &ticket_id, &secret_hash, &10_000u64);
     client.cancel_event(&organizer, &1);
 
     assert_eq!(

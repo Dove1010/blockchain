@@ -69,14 +69,14 @@ fn purchase_primary_respects_the_tier_cap() {
     let first = Address::generate(&env);
     let second = Address::generate(&env);
 
-    client.purchase_primary(&first, &1, &tier(&env, "GA"), &String::from_str(&env, "A1"));
+    client.purchase_primary(&first, &1, &tier(&env, "GA"), &String::from_str(&env, "A1"), &i128::MAX);
 
     assert_eq!(
         client.try_purchase_primary(
             &second,
             &1,
             &tier(&env, "GA"),
-            &String::from_str(&env, "A2")
+            &String::from_str(&env, "A2"), &i128::MAX
         ),
         Err(Ok(Error::TierSoldOut))
     );

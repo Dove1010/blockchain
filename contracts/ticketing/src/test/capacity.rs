@@ -44,10 +44,10 @@ fn purchase_primary_stops_at_the_capacity_boundary() {
     let first = Address::generate(&env);
     let second = Address::generate(&env);
 
-    client.purchase_primary(&first, &1, &ga(&env), &String::from_str(&env, "A1"));
+    client.purchase_primary(&first, &1, &ga(&env), &String::from_str(&env, "A1"), &i128::MAX);
 
     assert_eq!(
-        client.try_purchase_primary(&second, &1, &ga(&env), &String::from_str(&env, "A2")),
+        client.try_purchase_primary(&second, &1, &ga(&env), &String::from_str(&env, "A2"), &i128::MAX),
         Err(Ok(Error::SoldOut))
     );
     assert_eq!(client.get_event(&1).tickets_issued, 1);

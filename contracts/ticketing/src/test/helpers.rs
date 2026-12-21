@@ -28,9 +28,8 @@ pub fn setup<'a>() -> (
     let token = TokenClient::new(&env, &token_contract.address());
     let token_asset = StellarAssetClient::new(&env, &token_contract.address());
 
-    let contract_id = env.register(TicketingContract, ());
+    let contract_id = env.register(TicketingContract, (admin.clone(), token_contract.address()));
     let client = TicketingContractClient::new(&env, &contract_id);
-    client.initialize(&admin, &token_contract.address());
     // Event creation is restricted to allowlisted organizers (issue #135).
     client.approve_organizer(&admin, &organizer);
 
@@ -46,11 +45,24 @@ pub fn setup_uninitialized<'a>() -> (Env, TicketingContractClient<'a>, Address, 
 
     let token_admin = Address::generate(&env);
     let token_contract = env.register_stellar_asset_contract_v2(token_admin);
-
-    let contract_id = env.register(TicketingContract, ());
+    let contract_id = register_uninitialized(&env, &admin, &token_contract.address());
     let client = TicketingContractClient::new(&env, &contract_id);
 
     (env, client, token_contract.address(), admin, organizer)
+}
+
+/// Registers the ticketing contract with constructor arguments and then clears
+/// the seeded instance state, so tests of the legacy `initialize` entry point
+/// and the not-initialized error paths still start from a blank contract.
+pub fn register_uninitialized(env: &Env, admin: &Address, token: &Address) -> Address {
+    let contract_id = env.register(TicketingContract, (admin.clone(), token.clone()));
+    env.as_contract(&contract_id, || {
+        env.storage().instance().remove(&DataKey::Admin);
+        env.storage().instance().remove(&DataKey::PaymentToken);
+        env.storage().instance().remove(&DataKey::TokenDecimals);
+        env.storage().instance().remove(&DataKey::NextTicketId);
+    });
+    contract_id
 }
 
 pub fn make_event(env: &Env, client: &TicketingContractClient, organizer: &Address, event_id: u64) {

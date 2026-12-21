@@ -108,7 +108,7 @@ fn escrowed_primary_sale_refreshes_the_event_ttl() {
         &buyer,
         &1,
         &String::from_str(&env, "GA"),
-        &String::from_str(&env, "1"),
+        &String::from_str(&env, "1"), &i128::MAX,
     );
 
     assert_eq!(client.get_event(&1).escrow_balance, 2_000);
@@ -139,7 +139,7 @@ fn release_escrow_refreshes_the_event_ttl() {
         &buyer,
         &1,
         &String::from_str(&env, "GA"),
-        &String::from_str(&env, "1"),
+        &String::from_str(&env, "1"), &i128::MAX,
     );
 
     env.ledger().set_sequence_number(LONG_AFTER);

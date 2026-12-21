@@ -1,6 +1,17 @@
 //! Tests for gift claim lifecycle events (Issue #462).
 
 use super::*;
+use soroban_sdk::testutils::Events as _;
+use soroban_sdk::Event as _;
+
+fn event_count(env: &Env, client: &TicketingContractClient, expected: &soroban_sdk::xdr::ContractEvent) -> usize {
+    env.events()
+        .all()
+        .events()
+        .iter()
+        .filter(|event| *event == expected)
+        .count()
+}
 
 #[test]
 fn create_gift_claim_emits_gift_claim_created_event() {
@@ -18,29 +29,13 @@ fn create_gift_claim_emits_gift_claim_created_event() {
     client.create_gift_claim(&owner, &ticket_id, &secret_hash, &expires_at);
 
     // Verify the event was emitted
-    let events = env.events().all();
-    let gift_claim_created_event = events.iter().find(|e| {
-        if let soroban_sdk::Val::Symbol(sym) = &e.topics[0] {
-            sym.to_string() == "GiftClaimCreated"
-        } else {
-            false
-        }
-    });
-
-    assert!(
-        gift_claim_created_event.is_some(),
-        "GiftClaimCreated event should be emitted"
-    );
-
-    // Verify event data
-    let event = gift_claim_created_event.unwrap();
-    assert_eq!(event.topics.len(), 2);
-    // Topic 1 should be the ticket_id
-    if let soroban_sdk::Val::U64(id) = event.topics[1] {
-        assert_eq!(id, ticket_id);
-    } else {
-        panic!("Expected ticket_id in event topics");
+    let expected = GiftClaimCreated {
+        ticket_id,
+        from: owner.clone(),
+        expires_at,
     }
+    .to_xdr(&env, &client.address);
+    assert_eq!(event_count(&env, &client, &expected), 1);
 }
 
 #[test]
@@ -66,29 +61,13 @@ fn claim_gift_emits_gift_claimed_event() {
     client.claim_gift(&recipient, &ticket_id, &secret);
 
     // Verify the event was emitted
-    let events = env.events().all();
-    let gift_claimed_event = events.iter().find(|e| {
-        if let soroban_sdk::Val::Symbol(sym) = &e.topics[0] {
-            sym.to_string() == "GiftClaimed"
-        } else {
-            false
-        }
-    });
-
-    assert!(
-        gift_claimed_event.is_some(),
-        "GiftClaimed event should be emitted"
-    );
-
-    // Verify event data
-    let event = gift_claimed_event.unwrap();
-    assert_eq!(event.topics.len(), 2);
-    // Topic 1 should be the ticket_id
-    if let soroban_sdk::Val::U64(id) = event.topics[1] {
-        assert_eq!(id, ticket_id);
-    } else {
-        panic!("Expected ticket_id in event topics");
+    let expected = GiftClaimed {
+        ticket_id,
+        from: owner.clone(),
+        recipient: recipient.clone(),
     }
+    .to_xdr(&env, &client.address);
+    assert_eq!(event_count(&env, &client, &expected), 1);
 
     // Verify ownership transfer
     let ticket = client.get_ticket(&ticket_id);
@@ -135,25 +114,22 @@ fn multiple_gift_claims_emit_multiple_events() {
     let hash2 = env.crypto().sha256(&secret2).to_bytes();
 
     client.create_gift_claim(&owner1, &ticket_id_1, &hash1, &5_000);
+    let expected_1 = GiftClaimCreated {
+        ticket_id: ticket_id_1,
+        from: owner1.clone(),
+        expires_at: 5_000,
+    }
+    .to_xdr(&env, &client.address);
+    assert_eq!(event_count(&env, &client, &expected_1), 1);
+
     client.create_gift_claim(&owner2, &ticket_id_2, &hash2, &5_000);
-
-    // Count GiftClaimCreated events
-    let events = env.events().all();
-    let gift_claim_created_count = events
-        .iter()
-        .filter(|e| {
-            if let soroban_sdk::Val::Symbol(sym) = &e.topics[0] {
-                sym.to_string() == "GiftClaimCreated"
-            } else {
-                false
-            }
-        })
-        .count();
-
-    assert_eq!(
-        gift_claim_created_count, 2,
-        "Should emit 2 GiftClaimCreated events"
-    );
+    let expected_2 = GiftClaimCreated {
+        ticket_id: ticket_id_2,
+        from: owner2.clone(),
+        expires_at: 5_000,
+    }
+    .to_xdr(&env, &client.address);
+    assert_eq!(event_count(&env, &client, &expected_2), 1);
 
     // Now claim both
     env.ledger().with_mut(|li| {
@@ -164,22 +140,22 @@ fn multiple_gift_claims_emit_multiple_events() {
     let recipient2 = Address::generate(&env);
 
     client.claim_gift(&recipient1, &ticket_id_1, &secret1);
+    let claimed_1 = GiftClaimed {
+        ticket_id: ticket_id_1,
+        from: owner1.clone(),
+        recipient: recipient1.clone(),
+    }
+    .to_xdr(&env, &client.address);
+    assert_eq!(event_count(&env, &client, &claimed_1), 1);
+
     client.claim_gift(&recipient2, &ticket_id_2, &secret2);
-
-    // Count GiftClaimed events
-    let events = env.events().all();
-    let gift_claimed_count = events
-        .iter()
-        .filter(|e| {
-            if let soroban_sdk::Val::Symbol(sym) = &e.topics[0] {
-                sym.to_string() == "GiftClaimed"
-            } else {
-                false
-            }
-        })
-        .count();
-
-    assert_eq!(gift_claimed_count, 2, "Should emit 2 GiftClaimed events");
+    let claimed_2 = GiftClaimed {
+        ticket_id: ticket_id_2,
+        from: owner2.clone(),
+        recipient: recipient2.clone(),
+    }
+    .to_xdr(&env, &client.address);
+    assert_eq!(event_count(&env, &client, &claimed_2), 1);
 }
 
 // ── Issue #700: a gift claim can be redeemed once, and never on a dead ticket ─

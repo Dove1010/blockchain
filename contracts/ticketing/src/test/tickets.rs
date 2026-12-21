@@ -288,7 +288,7 @@ fn purchase_primary_pays_organizer_on_chain() {
         &buyer,
         &1,
         &String::from_str(&env, "GA"),
-        &String::from_str(&env, "1"),
+        &String::from_str(&env, "1"), &i128::MAX,
     );
 
     assert_eq!(token.balance(&organizer), 2_000);
@@ -311,7 +311,7 @@ fn purchase_primary_increments_tickets_issued() {
         &buyer,
         &1,
         &String::from_str(&env, "GA"),
-        &String::from_str(&env, "1"),
+        &String::from_str(&env, "1"), &i128::MAX,
     );
     assert_eq!(client.get_event(&1).tickets_issued, 1);
 }
@@ -331,7 +331,7 @@ fn issue_ticket_and_purchase_primary_share_the_id_counter() {
         &first_buyer,
         &1,
         &String::from_str(&env, "GA"),
-        &String::from_str(&env, "1"),
+        &String::from_str(&env, "1"), &i128::MAX,
     );
     let second_issued = issue_sample_ticket(&env, &client, &organizer, 1, &issued_owner, 0);
     client.set_tier_price(&organizer, &1, &String::from_str(&env, "GA"), &0);
@@ -339,7 +339,7 @@ fn issue_ticket_and_purchase_primary_share_the_id_counter() {
         &second_buyer,
         &1,
         &String::from_str(&env, "GA"),
-        &String::from_str(&env, "2"),
+        &String::from_str(&env, "2"), &i128::MAX,
     );
 
     assert_eq!(
@@ -364,7 +364,7 @@ fn purchase_primary_allows_a_free_event() {
         &buyer,
         &1,
         &String::from_str(&env, "FREE"),
-        &String::from_str(&env, "GA"),
+        &String::from_str(&env, "GA"), &i128::MAX,
     );
     assert_eq!(client.get_ticket(&ticket_id).original_price, 0);
 }
@@ -384,7 +384,7 @@ fn purchase_primary_charges_the_organizers_tier_price_not_a_caller_supplied_one(
         &buyer,
         &1,
         &String::from_str(&env, "GA"),
-        &String::from_str(&env, "1"),
+        &String::from_str(&env, "1"), &i128::MAX,
     );
 
     assert_eq!(token.balance(&organizer), 2_000);
@@ -406,7 +406,7 @@ fn purchase_primary_cannot_bypass_the_tier_price_with_a_paid_tier_requested_as_f
         &buyer,
         &1,
         &String::from_str(&env, "VIP"),
-        &String::from_str(&env, "1"),
+        &String::from_str(&env, "1"), &i128::MAX,
     );
     assert_eq!(result, Err(Ok(Error::TierPriceNotSet)));
 
@@ -426,7 +426,7 @@ fn purchase_primary_fails_when_the_organizer_has_not_priced_the_tier() {
         &buyer,
         &1,
         &String::from_str(&env, "GA"),
-        &String::from_str(&env, "1"),
+        &String::from_str(&env, "1"), &i128::MAX,
     );
     assert_eq!(result, Err(Ok(Error::TierPriceNotSet)));
     assert_eq!(token.balance(&buyer), 10_000);
@@ -462,7 +462,7 @@ fn set_tier_price_updates_the_price_for_later_purchases_only() {
         &first_buyer,
         &1,
         &String::from_str(&env, "GA"),
-        &String::from_str(&env, "1"),
+        &String::from_str(&env, "1"), &i128::MAX,
     );
 
     // The organizer raises the price; the ticket already sold keeps its own
@@ -472,7 +472,7 @@ fn set_tier_price_updates_the_price_for_later_purchases_only() {
         &second_buyer,
         &1,
         &String::from_str(&env, "GA"),
-        &String::from_str(&env, "2"),
+        &String::from_str(&env, "2"), &i128::MAX,
     );
 
     assert_eq!(client.get_ticket(&first_ticket).original_price, 1_000);
@@ -1138,7 +1138,7 @@ fn revoke_with_refund_returns_payment_to_owner() {
         &buyer,
         &1,
         &String::from_str(&env, "GA"),
-        &String::from_str(&env, "1"),
+        &String::from_str(&env, "1"), &i128::MAX,
     );
     client.list_for_resale(&buyer, &ticket_id, &2_400i128, &None);
 
@@ -1413,7 +1413,7 @@ fn revoke_ticket_rejects_used_ticket() {
 /// Fix for issue #442: `revoke_ticket` now rejects Refunded tickets.
 #[test]
 fn revoke_ticket_rejects_refunded_ticket() {
-    let (env, client, _token, _token_asset, _admin, organizer) = setup();
+    let (env, client, _token, token_asset, _admin, organizer) = setup();
     // Create an event with a generous refund window so refund_primary succeeds.
     client.create_event(
         &organizer,
@@ -1432,11 +1432,13 @@ fn revoke_ticket_rejects_refunded_ticket() {
             presale_ends_at: None,
         },
     );
+    client.enable_escrow(&organizer, &1, &500u32);
+    client.set_tier_price(&organizer, &1, &String::from_str(&env, "GA"), &1_000i128);
     let buyer = Address::generate(&env);
-    let ticket_id = client.issue_ticket(
-        &organizer,
-        &1,
+    token_asset.mint(&buyer, &1_000i128);
+    let ticket_id = client.purchase_primary(
         &buyer,
+        &1,
         &String::from_str(&env, "GA"),
         &String::from_str(&env, "1"),
         &1_000i128,
@@ -1487,7 +1489,7 @@ fn revoke_batch_rejects_used_ticket() {
 /// Fix for issue #442: `revoke_batch` now rejects Refunded tickets.
 #[test]
 fn revoke_batch_rejects_refunded_ticket() {
-    let (env, client, _token, _token_asset, _admin, organizer) = setup();
+    let (env, client, _token, token_asset, _admin, organizer) = setup();
     client.create_event(
         &organizer,
         &1,
@@ -1505,11 +1507,13 @@ fn revoke_batch_rejects_refunded_ticket() {
             presale_ends_at: None,
         },
     );
+    client.enable_escrow(&organizer, &1, &500u32);
+    client.set_tier_price(&organizer, &1, &String::from_str(&env, "GA"), &1_000i128);
     let buyer = Address::generate(&env);
-    let ticket_id = client.issue_ticket(
-        &organizer,
-        &1,
+    token_asset.mint(&buyer, &1_000i128);
+    let ticket_id = client.purchase_primary(
         &buyer,
+        &1,
         &String::from_str(&env, "GA"),
         &String::from_str(&env, "1"),
         &1_000i128,
@@ -1608,7 +1612,7 @@ fn revoke_with_refund_with_refund_true_rejects_already_revoked_ticket_and_makes_
         &buyer,
         &1,
         &String::from_str(&env, "GA"),
-        &String::from_str(&env, "1"),
+        &String::from_str(&env, "1"), &i128::MAX,
     );
 
     // First revoke-with-refund: should succeed and pay the buyer back.
@@ -1739,7 +1743,7 @@ fn revoke_does_not_decrement_tickets_issued() {
         &buyer,
         &1,
         &String::from_str(&env, "GA"),
-        &String::from_str(&env, "2"),
+        &String::from_str(&env, "2"), &i128::MAX,
     );
     let t3 = client.issue_ticket(
         &organizer,

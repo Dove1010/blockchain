@@ -42,7 +42,7 @@ fn fee_is_paid_to_the_recipient_out_of_the_seller_proceeds() {
     let seller = Address::generate(&env);
     let buyer = Address::generate(&env);
     let platform = Address::generate(&env);
-    client.set_platform_fee(&admin, &250, &platform);
+    client.set_platform_fee(&admin, &0, &250, &platform);
     let ticket_id = list_sample_ticket(&env, &client, &organizer, &seller);
 
     token_asset.mint(&buyer, &10_000i128);
@@ -60,7 +60,7 @@ fn quote_resale_reports_the_seller_amount_net_of_the_fee() {
     make_event(&env, &client, &organizer, 1);
     let seller = Address::generate(&env);
     let platform = Address::generate(&env);
-    client.set_platform_fee(&admin, &250, &platform);
+    client.set_platform_fee(&admin, &0, &250, &platform);
     let ticket_id = list_sample_ticket(&env, &client, &organizer, &seller);
 
     // The fee is the difference: 1_100 - 55 - 1_018 = 27.
@@ -90,8 +90,8 @@ fn zero_fee_switches_the_fee_off() {
     let seller = Address::generate(&env);
     let buyer = Address::generate(&env);
     let platform = Address::generate(&env);
-    client.set_platform_fee(&admin, &250, &platform);
-    client.set_platform_fee(&admin, &0, &platform);
+    client.set_platform_fee(&admin, &0, &250, &platform);
+    client.set_platform_fee(&admin, &0, &0, &platform);
     let ticket_id = list_sample_ticket(&env, &client, &organizer, &seller);
 
     token_asset.mint(&buyer, &10_000i128);
@@ -108,7 +108,7 @@ fn non_admin_cannot_set_the_fee() {
     let platform = Address::generate(&env);
 
     assert_eq!(
-        client.try_set_platform_fee(&intruder, &250, &platform),
+        client.try_set_platform_fee(&intruder, &250, &250, &platform),
         Err(Ok(Error::NotAdmin))
     );
 }
@@ -119,7 +119,7 @@ fn fee_above_the_whole_price_is_rejected() {
     let platform = Address::generate(&env);
 
     assert_eq!(
-        client.try_set_platform_fee(&admin, &10_001, &platform),
+        client.try_set_platform_fee(&admin, &0, &10_001, &platform),
         Err(Ok(Error::InvalidPlatformFee))
     );
     assert_eq!(client.platform_fee(), None);
@@ -132,18 +132,18 @@ fn fee_plus_an_existing_royalty_cannot_exceed_100_percent() {
     let platform = Address::generate(&env);
 
     assert_eq!(
-        client.try_set_platform_fee(&admin, &1_001, &platform),
+        client.try_set_platform_fee(&admin, &0, &1_001, &platform),
         Err(Ok(Error::InvalidPlatformFee))
     );
-    client.set_platform_fee(&admin, &1_000, &platform);
-    assert_eq!(client.platform_fee().map(|fee| fee.bps), Some(1_000));
+    client.set_platform_fee(&admin, &0, &1_000, &platform);
+    assert_eq!(client.platform_fee().map(|fee| fee.resale_bps), Some(1_000));
 }
 
 #[test]
 fn new_event_royalty_cannot_exceed_100_percent_with_the_fee() {
     let (env, client, _token, _token_asset, admin, organizer) = setup();
     let platform = Address::generate(&env);
-    client.set_platform_fee(&admin, &1_000, &platform);
+    client.set_platform_fee(&admin, &0, &1_000, &platform);
 
     assert_eq!(
         client.try_create_event(&organizer, &1, &event_params(&env, 9_001)),

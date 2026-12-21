@@ -28,6 +28,7 @@ fn create_event_with_refund_window(
         presale_ends_at: None,
     };
     client.create_event_with_options(organizer, &1, &params, &None, &None);
+    client.enable_escrow(organizer, &1, &500u32);
     1
 }
 
