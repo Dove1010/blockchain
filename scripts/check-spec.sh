@@ -9,6 +9,10 @@ cd "$(dirname "$0")/.."
 BASELINE="docs/contract-spec.baseline.json"
 API_DOC="docs/CONTRACT_API.md"
 LIB="contracts/ticketing/src/lib.rs"
+poolEscalationRound?: number;
+poolEscalatedAt?: string;
+backupJurors?: string[];
+needsManualReview?: boolean;
 
 extracted="$(mktemp)"
 generated="$(mktemp)"
