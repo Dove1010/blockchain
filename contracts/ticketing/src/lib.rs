@@ -2657,8 +2657,7 @@ impl TicketingContract {
         // An auctioned ticket has no fixed price to quote (issue #105).
         Self::ensure_no_auction(&env, ticket_id)?;
         let event = Self::get_event_inner(&env, ticket.event_id)?;
-        let fee_bps = Self::platform_fee_bps(env.clone());
-        let fee_bps = Self::platform_fee_bps_internal(&env);
+        let fee_bps = Self::get_platform_fee_bps(&env);
         let (royalty, _, seller_amount) = Self::resale_split(&event, ticket.resale_price, fee_bps)?;
         Ok((ticket.resale_price, royalty, seller_amount))
     }
@@ -3427,7 +3426,7 @@ impl TicketingContract {
         }
         Self::ensure_transferable(&event)?;
         Self::ensure_transfer_allowed(&env, &ticket, &event)?;
-        let fee_bps = Self::platform_fee_bps_internal(&env);
+        let fee_bps = Self::get_platform_fee_bps(&env);
         let (royalty, platform_fee, seller_amount) =
             Self::resale_split(&event, offer.amount, fee_bps)?;
 
